@@ -1,0 +1,1234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smart PTA Attendance</title>
+
+<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+
+<!-- Firebase (Firestore) compat SDK - replace config below with your project's values -->
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@600;700&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;
+  min-height:10vh;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  background:linear-gradient(150deg,#fde2e4,#e0f4ff);
+  position:relative;
+  font-family:'Inter',sans-serif;
+}
+.header-bar {
+  width: 100%;
+  background: #cdb4db;
+  padding: 10px 15px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: 'Poppins', sans-serif;
+}
+.header-bar h1{margin:2;flex:1;text-align:center}
+
+.container{width:200%;max-width:530px;margin-top:20px}
+.card{
+  background:linear-gradient(135deg,#ffafcc,#bde0fe);
+  padding:20px;
+  border-radius:20px;
+  margin-bottom:20px;
+  box-shadow:0 10px 25px rgba(0,0,0,.1);
+}
+.hidden{display:none}
+button,input,select{
+  width:100%;
+  padding:12px;
+  margin-top:8px;
+  border-radius:10px;
+}
+button{
+  border:none;
+  background:linear-gradient(1deg,#ffafcc,#bde0fe);
+  font-weight:600;
+}
+video {
+  width: 200px;
+  height: 200px;
+  object-fit: cover;
+  border-radius: 12px;
+  margin: 10px auto;
+  display: block;
+  transform: scaleX(-1); 
+}
+.present{background-color:#d4edda;color:#155724;font-weight:bold}
+.late{background-color:#fff3cd;color:#856404;font-weight:bold}
+.absent{background-color:#f8d7da;color:#721c24;font-weight:bold}
+
+/* Watermark logo behind content */
+body::before{
+  content: "";
+  position:fixed;
+  inset:0;
+  background: url("cmhs logo.jpg") center center no-repeat;
+  background-size: 800px;
+  opacity: 0.14;
+  filter: contrast(1.25) saturate(1.05) brightness(1.05);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Ensure main content sits above the watermark */
+.header-bar, .container { position: relative; z-index: 1; }
+</style>
+</head>
+
+<body>
+
+<header class="header-bar">
+  <h1>SMART PTA ATTENDANCE</h1>
+</header>
+
+<h2>Candijay Municipal High School</h2>
+
+<div class="container">
+
+<!-- LOGIN -->
+<div class="card" id="loginCard">
+  <h3>Login</h3>
+  <select id="role">
+    <option value="teacher">Teacher</option>
+    <option value="parent">Parent</option>
+  </select>
+  <input id="username" placeholder="Username">
+  <input id="password" type="password">
+  <button onclick="loginUser()">Login</button>
+  <button onclick="showPage('createAccountCard')">Create Account</button>
+</div>
+
+<!-- CREATE ACCOUNT -->
+<div class="card hidden" id="createAccountCard">
+  <h3>Create Account</h3>
+  <label for="createRole">Role</label>
+  <select id="createRole" onchange="toggleStudentCodeField()">
+    <option value="teacher">Teacher</option>
+    <option value="parent">Parent</option>
+  </select>
+  <div id="studentCodeField" class="hidden">
+    <label for="studentVerificationCode">Student Verification Code</label>
+    <input id="studentVerificationCode" placeholder="Enter student verification code">
+  </div>
+  <label for="createFullName">Full Name</label>
+  <input id="createFullName" placeholder="Enter full name">
+  <label for="createPassword">Password</label>
+  <input id="createPassword" type="password" placeholder="Password">
+  <label for="createConfirm">Confirm Password</label>
+  <input id="createConfirm" type="password" placeholder="Confirm Password">
+  <button onclick="createAccount()">Create</button>
+  <button onclick="showPage('loginCard')">Back</button>
+</div>
+
+<!-- TEACHER DASH -->
+<div class="card hidden" id="teacherDash">
+  <h3>Teacher Dashboard</h3>
+  <button onclick="showPage('createMeeting')">Create Meeting</button>
+  <button onclick="openGenerateQR()">Generate QR</button>
+  <button onclick="showPage('scanQR');startTeacherCamera()">Scan QR</button>
+  <button onclick="showPage('viewAttendance');renderAttendance()">View Attendance</button>
+  <button onclick="showPage('teacherAnalytics');renderTeacherAnalytics()">Analytics</button>
+  <button onclick="showPage('createStudentCode');displayStudentCodes()">Create Student Code</button>
+  <button onclick="showPage('approveParents');renderPendingParents()">Approve Parents</button>
+  <button onclick="showPage('changePassword')">Change Password</button>
+  <button onclick="resetAllData()">Reset Account</button>
+  <button onclick="showPage('deleteAccount');populateParentDropdown()">Delete Account</button>
+  <button onclick="logout()">Logout</button>
+</div>
+
+<!-- PARENT DASH -->
+<div class="card hidden" id="parentDash">
+  <h3>Parent Dashboard</h3>
+  <button onclick="showPage('parentAgendas');renderAgendas()">View Agendas</button>
+  <button onclick="showPage('scanQRParent');startParentCamera()">Scan QR</button>
+  <button onclick="showPage('parentAnalytics');renderParentAnalytics()">My Attendance</button>
+  <button onclick="showPage('changePassword')">Change Password</button>
+  <button onclick="logout()">Logout</button>
+</div>
+
+<!-- CREATE MEETING -->
+<div class="card hidden" id="createMeeting">
+  <h3>Create Meeting</h3>
+  <input id="meetingTitle" placeholder="Title">
+  <input id="meetingDate" type="date">
+  <label for="meetingTime">Start Time</label>
+  <input id="meetingTime" type="time">
+  <label for="meetingEndTime">End Time</label>
+  <input id="meetingEndTime" type="time">
+  <button onclick="addMeeting()">Save</button>
+  <button onclick="goBack()">Back</button>
+</div>
+
+<!-- GENERATE QR -->
+<div class="card hidden" id="generateQR">
+  <h3>Generate QR</h3>
+  <select id="qrMeetingSelect"></select>
+  <button onclick="generateQR()">Generate</button>
+  <div id="qrcodeContainer"></div>
+  <button onclick="goBack()">Back</button>
+</div>
+
+<!-- SCAN TEACHER -->
+<div class="card hidden" id="scanQR">
+  <h3>Teacher Scan QR</h3>
+  <video id="videoTeacher" autoplay></video>
+  <canvas id="canvasTeacher" hidden></canvas>
+  <input type="file" accept="image/*,.pdf" onchange="uploadProof(event)">
+  <p id="scanResultTeacher"></p>
+  <button id="saveTeacherBtn" class="hidden" onclick="saveTeacherAttendance()">Save</button>
+  <button onclick="stopTeacherCamera();goBack()">Back</button>
+</div>
+
+<!-- SCAN PARENT -->
+<div class="card hidden" id="scanQRParent">
+  <h3>Parent Scan QR</h3>
+  <video id="videoParent" autoplay></video>
+  <canvas id="canvasParent" hidden></canvas>
+  <input type="file" accept="image/*,.pdf" onchange="uploadProof(event)">
+  <p id="movStatus"></p>
+  <button id="saveParentBtn" class="hidden" onclick="saveParentAttendance()">Save</button>
+  <button onclick="stopParentCamera();goBack()">Back</button>
+</div>
+
+<!-- ✅ VIEW ATTENDANCE FOR TEACHERS -->
+<div class="card hidden" id="viewAttendance">
+  <h3>Attendance Records - Teacher</h3>
+  <p style="text-align:center;font-weight:600;color:#333;margin-bottom:15px">Logged in as: <span id="teacherNameAttendance"></span> - Teacher</p>
+  
+  <h4>Select Meeting</h4>
+  <ul id="meetingList"></ul>
+  
+  <hr>
+  
+  <h4 id="selectedMeetingTitle"></h4>
+  <p id="attendanceSummary" style="font-weight:600"></p>
+  
+  <ul id="attendanceList"></ul>
+  
+  <button onclick="goBack()">Back</button>
+</div>
+
+<!-- UPDATED TEACHER ANALYTICS -->
+<div class="card hidden" id="teacherAnalytics">
+  <h3>Teacher Analytics - Teacher</h3>
+  <p style="text-align:center;font-weight:600;color:#333;margin-bottom:15px">Logged in as: <span id="teacherNameAnalytics"></span> - Teacher</p>
+
+  <!-- Summary Cards -->
+  <div class="summary-cards" style="display:flex;justify-content:space-around;margin-bottom:15px">
+    <div 
+      style="text-align:center;
+      background: rgba(255,255,255,0.6);
+      padding:10px 15px;
+      border-radius:12px;
+      flex:1;
+      margin:0 5px">
+      <h4>Total Meetings</h4>
+      <p id="taTotalMeetings">0</p>
+    </div>
+    <div 
+      style="text-align:center;
+      background: rgba(255,255,255,0.6);
+      padding:10px 15px;
+      border-radius:12px;
+      flex:1;
+      margin:0 5px">
+      <h4>Total Attendance</h4>
+      <p id="taTotalAttendance">0</p>
+    </div>
+    <div 
+      style="text-align:center;
+      background: rgba(255,255,255,0.6);
+      padding:10px 15px;
+      border-radius:12px;
+      flex:1;
+      margin:0 5px">
+      <h4>Present Parents</h4>
+      <p id="taUniqueParents">0</p>
+    </div>
+    <div style="text-align:center;background: rgba(255,255,255,0.6);padding:10px 15px;border-radius:12px;flex:1;margin:0 5px">
+      <h4>Average Attendance %</h4>
+      <p id="taAvgAttendance">0%</p>
+    </div>
+  </div>
+
+  <!-- Present Parents Table -->
+  <table style="width:100%;border-collapse:collapse;margin:0 auto;text-align:center">
+    <thead>
+      <tr>
+        <th style="border:1px solid #ddd;padding:8px;background:#007bff;color:white">Parent</th>
+        <th style="border:1px solid #ddd;padding:8px;background:#007bff;color:white">Meetings Attended</th>
+        <th style="border:1px solid #ddd;padding:8px;background:#007bff;color:white">On Time</th>
+        <th style="border:1px solid #ddd;padding:8px;background:#007bff;color:white">Late</th>
+        <th style="border:1px solid #ddd;padding:8px;background:#007bff;color:white">Absent</th>
+        <th style="border:1px solid #ddd;padding:8px;background:#007bff;color:white">% Attendance</th>
+      </tr>
+    </thead>
+    <tbody id="presentParentsTable"></tbody>
+  </table>
+
+  <!-- Recommendation -->
+  <p id="teacherAdvice" style="font-weight:600;margin-top:15px;text-align:center"></p>
+
+  <button onclick="goBack()">Back</button>
+</div>
+
+
+<!-- PARENT AGENDAS -->
+<div class="card hidden" id="parentAgendas">
+  <h3>Meeting Agendas</h3>
+  <ul id="agendaList"></ul>
+  <button onclick="goBack()">Back</button>
+</div>
+
+<!-- ✅ UPDATED PARENT ANALYTICS / MY ATTENDANCE -->
+<div class="card hidden" id="parentAnalytics">
+  <h3>My Attendance - Parent</h3>
+
+  <!-- Parent Info -->
+  <div class="student-info" style="text-align:center;margin-bottom:20px">
+    <h4 id="studentInfoHeader">Parent: <span id="parentName"></span></h4>
+  </div>
+
+  <!-- Attendance Summary -->
+  <div class="summary" style="text-align:center;display:flex;justify-content:space-around;margin-bottom:15px">
+    <div>
+      <h4>Total Days</h4>
+      <p id="total-days">0</p>
+    </div>
+    <div>
+      <h4>Present</h4>
+      <p id="present-days">0</p>
+    </div>
+    <div>
+      <h4>Absent</h4>
+      <p id="absent-days">0</p>
+    </div>
+    <div>
+      <h4>Late</h4>
+      <p id="late-days">0</p>
+    </div>
+  </div>
+
+  <!-- Progress Bar -->
+  <div class="progress-container" style="background:#e9ecef;border-radius:20px;height:25px;overflow:hidden;margin-bottom:15px">
+    <div class="progress-bar" id="attendance-progress" style="width:0%;background:#4caf50;color:white;text-align:center;font-weight:bold;line-height:25px">
+      0%
+    </div>
+  </div>
+
+  <!-- Detailed Attendance Table -->
+  <table style="width:100%;border-collapse:collapse;margin-bottom:20px">
+    <thead>
+      <tr>
+        <th style="border:1px solid #ddd;padding:8px;background:#007bff;color:white">Date</th>
+        <th style="border:1px solid #ddd;padding:8px;background:#007bff;color:white">Meeting</th>
+        <th style="border:1px solid #ddd;padding:8px;background:#007bff;color:white">Status</th>
+        <th style="border:1px solid #ddd;padding:8px;background:#007bff;color:white">Remarks</th>
+      </tr>
+    </thead>
+    <tbody id="parentAttendanceTable"></tbody>
+  </table>
+
+  <!-- Advice / Recommendation -->
+  <p id="attendanceAdvice" style="font-weight:600"></p>
+
+  <button onclick="goBack()">Back</button>
+</div>
+
+<!-- CHANGE PASSWORD -->
+<div class="card hidden" id="changePassword">
+  <h3>Change Password</h3>
+  <input id="currentPassword" type="password" placeholder="Current Password">
+  <input id="newPassword" type="password" placeholder="New Password">
+  <input id="confirmNewPassword" type="password" placeholder="Confirm New Password">
+  <button onclick="updatePassword()">Update Password</button>
+  <button onclick="goBack()">Back</button>
+</div>
+
+<!-- DELETE ACCOUNT -->
+<div class="card hidden" id="deleteAccount">
+  <h3>Delete Parent Account</h3>
+  <p style="color:red;font-weight:600">Warning: This will permanently delete a parent account and cannot be undone.</p>
+  <label for="parentSelect">Select Parent to Delete</label>
+  <select id="parentSelectDropdown">
+    <option value="">-- Select Parent --</option>
+  </select>
+  <input id="deleteConfirmPassword" type="password" placeholder="Enter your teacher password to confirm">
+  <button onclick="confirmDeleteAccount()" style="background-color:#ff6b6b">Delete Parent Account</button>
+  <button onclick="goBack()">Cancel</button>
+</div>
+
+<!-- APPROVE PARENT ACCOUNTS -->
+<div class="card hidden" id="approveParents">
+  <h3>Pending Parent Approvals</h3>
+  <ul id="pendingParentsList" style="max-height:200px;overflow-y:auto"></ul>
+  <button onclick="goBack()">Back</button>
+</div>
+
+<!-- CREATE STUDENT CODE -->
+<div class="card hidden" id="createStudentCode">
+  <h3>Create Student Verification Code</h3>
+  <input id="studentNameInput" placeholder="Student Name">
+  <label for="studentGrade">Grade/Section</label>
+  <select id="studentGrade">
+    <option value="">-- Select Grade --</option>
+    <option value="GRADE 7 A">GRADE 7 A</option>
+    <option value="GRADE 7 B">GRADE 7 B</option>
+    <option value="GRADE 8">GRADE 8</option>
+    <option value="GRADE 9">GRADE 9</option>
+    <option value="GRADE 10">GRADE 10</option>
+    <option value="GRADE 11">GRADE 11</option>
+    <option value="GRADE 12">GRADE 12</option>
+  </select>
+  <button onclick="generateStudentCode()">Generate Code</button>
+  
+  <h4 style="margin-top:20px">Active Verification Codes</h4>
+  <ul id="studentCodesList" style="max-height:200px;overflow-y:auto"></ul>
+  
+  <button onclick="goBack()">Back</button>
+</div>
+
+</div>
+
+<script>
+// Replace the firebaseConfig below with your actual Firebase project config.
+const firebaseConfig = {
+  apiKey: "REPLACE_WITH_YOUR_API_KEY",
+  authDomain: "REPLACE_WITH_YOUR_AUTH_DOMAIN",
+  projectId: "REPLACE_WITH_YOUR_PROJECT_ID",
+  storageBucket: "REPLACE_WITH_YOUR_STORAGE_BUCKET",
+  messagingSenderId: "REPLACE_WITH_YOUR_SENDER_ID",
+  appId: "REPLACE_WITH_YOUR_APP_ID"
+};
+
+// Initialize Firebase only if config has been replaced
+let useFirestore = false;
+try{
+  if(firebaseConfig && firebaseConfig.projectId && !firebaseConfig.projectId.startsWith('REPLACE')){
+    firebase.initializeApp(firebaseConfig);
+    useFirestore = true;
+    console.log('Firebase initialized. Firestore enabled.');
+  } else {
+    console.log('Firebase config not set — using localStorage only.');
+  }
+}catch(e){ console.warn('Firebase init error', e); }
+
+function saveMeetingToFirestore(meeting){ if(!useFirestore) return; try{ firebase.firestore().collection('meetings').doc(String(meeting.id)).set(meeting); }catch(e){console.error(e)} }
+function saveAttendanceToFirestore(record){ if(!useFirestore) return; try{ firebase.firestore().collection('attendance').add(record); }catch(e){console.error(e)} }
+function saveUserToFirestore(role, userObj){ if(!useFirestore) return; try{ const col = role==='teacher'?'teachers':'parents'; firebase.firestore().collection(col).doc(userObj.username).set(userObj); }catch(e){console.error(e)} }
+
+async function loadFirestoreData(){
+  if(!useFirestore) return;
+  try{
+    const db = firebase.firestore();
+    const tSnap = await db.collection('teachers').get();
+    const pSnap = await db.collection('parents').get();
+    const mSnap = await db.collection('meetings').get();
+    const aSnap = await db.collection('attendance').get();
+
+    teachers = tSnap.docs.map(d=>d.data());
+    parents = pSnap.docs.map(d=>d.data());
+    meetings = mSnap.docs.map(d=>d.data());
+    attendance = aSnap.docs.map(d=>d.data());
+
+    // persist locally for offline use
+    localStorage.setItem('teachers', JSON.stringify(teachers));
+    localStorage.setItem('parents', JSON.stringify(parents));
+    localStorage.setItem('meetings', JSON.stringify(meetings));
+    localStorage.setItem('attendance', JSON.stringify(attendance));
+  }catch(e){ console.error('Error loading Firestore data', e); }
+}
+
+let teachers=[{username:"Heath",password:"cap1234"}];
+let parents=[{username:"Caprice",password:"heath098"}];
+
+// Load stored users if present
+function loadUsers(){
+  try {
+    const sT = localStorage.getItem('teachers');
+    const sP = localStorage.getItem('parents');
+    if(sT) teachers = JSON.parse(sT);
+    if(sP) {
+      parents = JSON.parse(sP);
+      // ensure each parent has a status (default active)
+      parents.forEach(p=>{
+        if(!p.status) p.status = 'active';
+      });
+    }
+  } catch(e) {
+    console.error("Error loading users from localStorage:", e);
+    // Keep default users if localStorage is corrupted
+  }
+}
+loadUsers();
+// If Firestore is enabled, load remote data and overwrite local lists
+if(typeof loadFirestoreData === 'function'){
+  loadFirestoreData().catch(()=>{});
+}
+
+let meetings=JSON.parse(localStorage.getItem("meetings")||"[]");
+let attendance=JSON.parse(localStorage.getItem("attendance")||"[]");
+let studentVerificationCodes=JSON.parse(localStorage.getItem("studentVerificationCodes")||"[]");
+
+let currentUser,currentRole;
+let teacherStream,parentStream;
+let scannedMeetingId=null;
+
+// Helper function to format date as MM-DD-YYYY
+function formatDateToMMDDYYYY(dateStr){
+  const date = new Date(dateStr);
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  const year = date.getFullYear();
+  return `${month}-${day}-${year}`;
+}
+
+/* ---------- LOGIN ---------- */
+function loginUser(){
+  const r=role.value,u=username.value.trim(),p=password.value.trim();
+  if(!u || !p){ alert("Please enter username and password"); return; }
+  const list=r==="teacher"?teachers:parents;
+  const user = list.find(x=>x.username===u&&x.password===p);
+  if(user){
+    if(r==='parent' && user.status && user.status !== 'active'){
+      alert('Your account is not yet approved by a teacher.');
+      return;
+    }
+    currentUser=u;currentRole=r; 
+    loginCard.classList.add("hidden");
+    document.getElementById(r+"Dash").classList.remove("hidden");
+  } else {
+    alert("Invalid login credentials");
+  }
+}
+
+function showPage(id){
+  document.querySelectorAll(".card").forEach(c=>c.classList.add("hidden"));
+  document.getElementById(id).classList.remove("hidden");
+}
+
+function goBack(){showPage(currentRole+"Dash")}
+function logout(){location.reload()}
+
+/* ---------- CHANGE PASSWORD & DELETE ACCOUNT ---------- */
+function updatePassword(){
+  const currentPwd = document.getElementById('currentPassword').value.trim();
+  const newPwd = document.getElementById('newPassword').value.trim();
+  const confirmPwd = document.getElementById('confirmNewPassword').value.trim();
+  
+  if(!currentPwd || !newPwd || !confirmPwd){ alert('Please fill all fields'); return; }
+  if(newPwd.length < 6){ alert('New password must be at least 6 characters'); return; }
+  if(newPwd !== confirmPwd){ alert('New passwords do not match'); return; }
+  
+  // Find the current user and verify old password
+  const list = currentRole === 'teacher' ? teachers : parents;
+  const user = list.find(u => u.username === currentUser);
+  if(!user || user.password !== currentPwd){ alert('Current password is incorrect'); return; }
+  
+  // Update password
+  user.password = newPwd;
+  const key = currentRole === 'teacher' ? 'teachers' : 'parents';
+  localStorage.setItem(key, JSON.stringify(list));
+  saveUserToFirestore(currentRole, user);
+  
+  alert('Password changed successfully!');
+  document.getElementById('currentPassword').value = '';
+  document.getElementById('newPassword').value = '';
+  document.getElementById('confirmNewPassword').value = '';
+  goBack();
+}
+
+function confirmDeleteAccount(){
+  const selectedParent = document.getElementById('parentSelectDropdown').value.trim();
+  const pwd = document.getElementById('deleteConfirmPassword').value.trim();
+  
+  if(!selectedParent){ alert('Please select a parent to delete'); return; }
+  if(!pwd){ alert('Please enter your password'); return; }
+  
+  // Verify teacher password
+  const teacher = teachers.find(t => t.username === currentUser);
+  if(!teacher || teacher.password !== pwd){ alert('Teacher password is incorrect'); return; }
+  
+  if(!confirm(`Are you absolutely sure you want to delete the parent account "${selectedParent}"? This action cannot be undone.`)) return;
+  
+  // Remove the parent account
+  parents = parents.filter(p => p.username !== selectedParent);
+  localStorage.setItem('parents', JSON.stringify(parents));
+  
+  alert(`Parent account "${selectedParent}" has been deleted successfully.`);
+  document.getElementById('deleteConfirmPassword').value = '';
+  document.getElementById('parentSelectDropdown').value = '';
+  populateParentDropdown();
+  goBack();
+}
+
+function populateParentDropdown(){
+  const dropdown = document.getElementById('parentSelectDropdown');
+  dropdown.innerHTML = '<option value="">-- Select Parent --</option>';
+  parents.filter(p=>p.status!=='pending').forEach(p => {
+    dropdown.innerHTML += `<option value="${p.username}">${p.username}</option>`;
+  });
+}
+
+/* ---------- CREATE ACCOUNT ---------- */
+function resetAllData(){
+  // Only teachers can reset all data
+  if(currentRole !== 'teacher'){
+    alert('Only teachers can reset account data');
+    return;
+  }
+  
+  if(!confirm('Are you sure? This will reset all meetings, attendance, parent accounts, and verification codes. This action cannot be undone.')) return;
+  
+  // Clear all data
+  meetings = [];
+  attendance = [];
+  parents = [{username:"Caprice",password:"heath098"}];
+  studentVerificationCodes = [];
+  
+  // Save to localStorage
+  localStorage.setItem('meetings', JSON.stringify(meetings));
+  localStorage.setItem('attendance', JSON.stringify(attendance));
+  localStorage.setItem('parents', JSON.stringify(parents));
+  localStorage.setItem('studentVerificationCodes', JSON.stringify(studentVerificationCodes));
+  
+  alert('All data has been reset. Parent accounts, attendance records, and verification codes cleared.');
+  logout();
+}
+
+function createAccount(){
+  // registration form: role, full name, password, (parent only) verification code
+  const r = createRole.value;
+  const u = createFullName.value.trim();
+  const p = createPassword.value;
+  const cp = createConfirm.value;
+  const vc = r === 'parent' ? document.getElementById('studentVerificationCode').value.trim() : '';
+  
+  if(!u || !p){ alert('Please fill all fields'); return; }
+  if(r === 'parent' && !vc){ alert('Please enter student verification code'); return; }
+  if(p.length < 6){ alert('Password must be at least 6 characters'); return; }
+  if(p !== cp){ alert('Passwords do not match'); return; }
+  
+  // For parents, validate verification code
+  if(r === 'parent'){
+    const codeObj = studentVerificationCodes.find(code => code.code === vc && !code.used);
+    if(!codeObj){ alert('Invalid or already used verification code'); return; }
+  }
+  
+  const list = r === 'teacher' ? teachers : parents;
+  if(list.find(x => x.username === u)){ alert('Username already taken'); return; }
+  
+  const newUser = { username: u, password: p };
+  if(r === 'parent'){
+    const codeObj = studentVerificationCodes.find(code => code.code === vc);
+    newUser.studentName = codeObj.studentName;
+    newUser.studentGrade = codeObj.studentGrade;
+    // Mark code as used
+    codeObj.used = true;
+    // mark as pending approval
+    newUser.status = 'pending';
+  }
+  
+  list.push(newUser);
+  localStorage.setItem(r === 'teacher' ? 'teachers' : 'parents', JSON.stringify(list));
+  localStorage.setItem('studentVerificationCodes', JSON.stringify(studentVerificationCodes));
+  // Save to Firestore if enabled
+  saveUserToFirestore(r, newUser);
+  alert('Account created — waiting for teacher approval');
+  showPage('loginCard');
+  username.value = u;
+  createFullName.value = '';
+  createPassword.value = '';
+  createConfirm.value = '';
+  document.getElementById('studentVerificationCode').value = '';
+}
+
+/* ---------- STUDENT VERIFICATION CODES ---------- */
+
+/* ---------- PARENT APPROVAL ---------- */
+function renderPendingParents(){
+  const listEl = document.getElementById('pendingParentsList');
+  listEl.innerHTML = '';
+  const pending = parents.filter(p=>p.status==='pending');
+  if(pending.length===0){
+    listEl.innerHTML = '<li style="padding:8px">No pending accounts</li>';
+    return;
+  }
+  pending.forEach(p=>{
+    listEl.innerHTML += `
+      <li style="border-bottom:1px solid #ccc;padding:8px;font-size:14px">
+        <b>${p.username}</b> - ${p.studentName} (${p.studentGrade})<br>
+        <button onclick="approveParent('${p.username}')" style="margin-right:8px">Approve</button>
+        <button onclick="rejectParent('${p.username}')" style="background-color:#ff6b6b">Reject</button>
+      </li>`;
+  });
+}
+
+function approveParent(username){
+  const idx = parents.findIndex(p=>p.username===username);
+  if(idx===-1) return;
+  parents[idx].status = 'active';
+  localStorage.setItem('parents', JSON.stringify(parents));
+  saveUserToFirestore('parent', parents[idx]);
+  alert(`Parent \"${username}\" approved`);
+  renderPendingParents();
+}
+
+function rejectParent(username){
+  if(!confirm(`Reject and delete parent \"${username}\"?`)) return;
+  parents = parents.filter(p=>p.username!==username);
+  localStorage.setItem('parents', JSON.stringify(parents));
+  alert(`Parent \"${username}\" rejected and removed.`);
+  renderPendingParents();
+}
+
+
+function toggleStudentCodeField(){
+  const role = document.getElementById('createRole').value;
+  const codeField = document.getElementById('studentCodeField');
+  if(role === 'parent'){
+    codeField.classList.remove('hidden');
+  } else {
+    codeField.classList.add('hidden');
+  }
+}
+
+function generateStudentCode(){
+  // teacher-driven verification code creation
+  // collects student name/grade and produces a unique 6‑char alphanumeric code
+  const nameInput = document.getElementById('studentNameInput');
+  const gradeInput = document.getElementById('studentGrade');
+
+  const studentName = nameInput ? nameInput.value.trim() : '';
+  const studentGrade = gradeInput ? gradeInput.value.trim() : '';
+
+  if(currentRole !== 'teacher'){
+    alert('Only teachers can create verification codes');
+    return;
+  }
+  if(!studentName || !studentGrade){
+    alert('Please fill in student name and grade');
+    return;
+  }
+
+  // Generate a unique random 6-character alphanumeric code
+  let code = null;
+  for(let i=0;i<10;i++){
+    const candidate = Math.random().toString(36).substring(2, 8).toUpperCase();
+    if(!studentVerificationCodes.find(c => c.code === candidate)){
+      code = candidate; break;
+    }
+  }
+  if(!code){ alert('Failed to generate a unique code. Please try again.'); return; }
+
+  const codeObj = {
+    code: code,
+    studentName: studentName,
+    studentGrade: studentGrade,
+    createdBy: currentUser || 'unknown',
+    used: false,
+    createdDate: new Date().toLocaleString()
+  };
+
+  studentVerificationCodes.push(codeObj);
+  localStorage.setItem('studentVerificationCodes', JSON.stringify(studentVerificationCodes));
+
+  alert('Code generated: ' + code);
+  if(nameInput) nameInput.value = '';
+  if(gradeInput) gradeInput.selectedIndex = 0;
+  displayStudentCodes();
+}
+
+function displayStudentCodes(){
+  const list = document.getElementById('studentCodesList');
+  const activeCodes = studentVerificationCodes.filter(code => !code.used);
+  
+  if(activeCodes.length === 0){
+    list.innerHTML = '<li style="padding:8px">No active codes available</li>';
+    return;
+  }
+  
+  list.innerHTML = '';
+  activeCodes.forEach(code => {
+    list.innerHTML += `
+      <li style="border-bottom:1px solid #ccc;padding:8px;font-size:12px">
+        <b>${code.code}</b> - ${code.studentName} (${code.studentGrade})<br>
+        <small>Created: ${code.createdDate}</small>
+        <button onclick="deleteStudentCode('${code.code}')" style="background-color:#ff6b6b;width:auto;padding:4px 8px;margin-top:4px;font-size:10px">Delete</button>
+      </li>
+    `;
+  });
+}
+
+function deleteStudentCode(code){
+  if(!confirm(`Delete code ${code}?`)) return;
+  studentVerificationCodes = studentVerificationCodes.filter(c => c.code !== code);
+  localStorage.setItem('studentVerificationCodes', JSON.stringify(studentVerificationCodes));
+  displayStudentCodes();
+}
+
+/* ---------- MEETINGS ---------- */
+function addMeeting() {
+  meetings.push({
+    id: Date.now(),
+    title: meetingTitle.value,
+    date: meetingDate.value,
+    time: meetingTime.value,
+    endTime: meetingEndTime.value
+  });
+  localStorage.setItem("meetings", JSON.stringify(meetings));
+  // Save the latest meeting to Firestore if enabled
+  saveMeetingToFirestore(meetings[meetings.length-1]);
+  loadQRList();
+  // Clear form
+  meetingTitle.value = '';
+  meetingDate.value = '';
+  meetingTime.value = '';
+  meetingEndTime.value = '';
+  alert("Meeting saved");
+  goBack();
+}
+
+function loadQRList() {
+  qrMeetingSelect.innerHTML = "";
+  meetings.forEach(m => {
+    qrMeetingSelect.innerHTML += `<option value="${m.id}">${m.title}</option>`;
+  });
+}
+
+function openGenerateQR() {
+  showPage("generateQR");
+  loadQRList();
+}
+
+function generateQR() {
+  qrcodeContainer.innerHTML = "";
+  new QRCode(qrcodeContainer, qrMeetingSelect.value);
+}
+
+/* ---------- CAMERA ---------- */
+function startTeacherCamera(){startCamera("teacher")}
+function startParentCamera(){startCamera("parent")}
+
+function startCamera(role){
+  const video=role==="teacher"?videoTeacher:videoParent;
+  navigator.mediaDevices.getUserMedia({video:true}).then(s=>{
+    role==="teacher"?teacherStream=s:parentStream=s;
+    video.srcObject=s;
+    // Ensure the live preview is mirrored for both teacher and parent
+    try{ video.style.transform = 'scaleX(-1)'; }catch(e){}
+    scanLoop(video,role);
+  });
+}
+
+function scanLoop(video,role){
+  const canvas=role==="teacher"?canvasTeacher:canvasParent;
+  const ctx=canvas.getContext("2d");
+  const status=role==="teacher"?scanResultTeacher:movStatus;
+
+  function loop(){
+    if(video.readyState===4){
+      canvas.width=video.videoWidth;
+      canvas.height=video.videoHeight;
+      // Draw mirrored frame so canvas matches the mirrored video preview
+      ctx.save();
+      ctx.translate(canvas.width, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      ctx.restore();
+      const img=ctx.getImageData(0,0,canvas.width,canvas.height);
+      const code=jsQR(img.data,canvas.width,canvas.height);
+      if(code){
+        scannedMeetingId = code.data;
+
+        // Try to resolve meeting and compute status immediately so user can save right away
+        const meeting = meetings.find(m => m.id == scannedMeetingId);
+        const scanTime = new Date();
+        let statusText = "Unknown meeting";
+
+        if(meeting){
+          const meetingStartTime = new Date(meeting.date + " " + meeting.time);
+          const meetingEndTime = new Date(meeting.date + " " + meeting.endTime);
+          const diffMinFromStart = (scanTime - meetingStartTime) / 60000;
+          const diffMinFromEnd = (scanTime - meetingEndTime) / 60000;
+          
+          // Determine status based on scan time
+          if(diffMinFromStart <= 5 && diffMinFromStart >= 0){
+            statusText = "ON TIME"; // Within first 5 minutes of start
+          } else if(diffMinFromStart > 5 && diffMinFromEnd < 0){
+            statusText = "LATE"; // After 5 minutes but before end time
+          } else if(diffMinFromEnd >= 0){
+            statusText = "ABSENT"; // After end time
+          } else {
+            statusText = "ON TIME"; // Before meeting start
+          }
+
+          pendingAttendance = {
+            parent: currentUser,
+            meeting: meeting.title,
+            time: scanTime.toLocaleString(),
+            status: statusText,
+            proof: null,
+            role: currentRole
+          };
+        }
+
+        // Update UI and show the appropriate Save button so save can be immediate
+        if(role === "teacher"){
+          scanResultTeacher.textContent = meeting ? ("Ready to save: " + statusText) : "QR scanned: meeting not found";
+          document.getElementById("saveTeacherBtn").classList.toggle("hidden", !meeting);
+        } else {
+          movStatus.textContent = meeting ? ("Ready to save: " + statusText) : "QR scanned: meeting not found";
+          document.getElementById("saveParentBtn").classList.toggle("hidden", !meeting);
+        }
+
+        stopCamera(role);
+        return;
+      }
+    }
+    requestAnimationFrame(loop);
+  }
+  loop();
+}
+
+function stopTeacherCamera(){stopCamera("teacher")}
+function stopParentCamera(){stopCamera("parent")}
+function stopCamera(role){
+  const s=role==="teacher"?teacherStream:parentStream;
+  if(s)s.getTracks().forEach(t=>t.stop());
+}
+
+/* ---------- SAVE ATTENDANCE ---------- */
+let pendingAttendance = null; // Hold the attendance record until Save is clicked
+
+function uploadProof(e){
+  if(!scannedMeetingId)return alert("Scan QR first");
+
+  const file=e.target.files[0];
+  const reader=new FileReader();
+
+  reader.onload=()=>{
+    const meeting=meetings.find(m=>m.id==scannedMeetingId);
+    const meetingStartTime=new Date(meeting.date+" "+meeting.time);
+    const meetingEndTime=new Date(meeting.date+" "+meeting.endTime);
+    const scanTime=new Date();
+
+    const diffMinFromStart=(scanTime-meetingStartTime)/60000;
+    const diffMinFromEnd=(scanTime-meetingEndTime)/60000;
+    
+    // Determine status based on scan time
+    let status = "ON TIME";
+    if(diffMinFromStart <= 5 && diffMinFromStart >= 0){
+      status = "ON TIME"; // Within first 5 minutes of start
+    } else if(diffMinFromStart > 5 && diffMinFromEnd < 0){
+      status = "LATE"; // After 5 minutes but before end time
+    } else if(diffMinFromEnd >= 0){
+      status = "ABSENT"; // After end time
+    }
+
+    pendingAttendance = {
+      parent:currentUser,
+      meeting:meeting.title,
+      time:scanTime.toLocaleString(),
+      status:status,
+      proof:reader.result,
+      role:currentRole
+    };
+
+    // Show Save button with status info
+    if(currentRole === "teacher") {
+      document.getElementById("scanResultTeacher").textContent = "Ready to save: "+status;
+      document.getElementById("saveTeacherBtn").classList.remove("hidden");
+    } else {
+      document.getElementById("movStatus").textContent = "Ready to save: "+status;
+      document.getElementById("saveParentBtn").classList.remove("hidden");
+    }
+  };
+  reader.readAsDataURL(file);
+}
+
+function saveTeacherAttendance(){
+  if(!pendingAttendance) return alert("No attendance to save");
+  attendance.push(pendingAttendance);
+  localStorage.setItem("attendance", JSON.stringify(attendance));
+  // Save record to Firestore if enabled
+  saveAttendanceToFirestore(pendingAttendance);
+  alert("Attendance saved: "+pendingAttendance.status);
+  pendingAttendance = null;
+  document.getElementById("saveTeacherBtn").classList.add("hidden");
+  document.getElementById("scanResultTeacher").textContent = "";
+  stopTeacherCamera();
+  goBack();
+}
+
+function saveParentAttendance(){
+  if(!pendingAttendance) return alert("No attendance to save");
+  attendance.push(pendingAttendance);
+  localStorage.setItem("attendance", JSON.stringify(attendance));
+  // Save record to Firestore if enabled
+  saveAttendanceToFirestore(pendingAttendance);
+  alert("Attendance saved: "+pendingAttendance.status);
+  pendingAttendance = null;
+  document.getElementById("saveParentBtn").classList.add("hidden");
+  document.getElementById("movStatus").textContent = "";
+  stopParentCamera();
+  goBack();
+}
+
+/* ---------- DASHBOARD / VIEW ATTENDANCE ---------- */
+function renderAttendance(){
+  document.getElementById("teacherNameAttendance").textContent = currentUser;
+  const meetingList=document.getElementById("meetingList");
+  meetingList.innerHTML="";
+  attendanceList.innerHTML="";
+  attendanceSummary.textContent="";
+  selectedMeetingTitle.textContent="";
+
+  if(meetings.length===0){
+    meetingList.innerHTML="<li>No meetings created</li>";
+    return;
+  }
+
+  meetings.forEach(m=>{
+    const formattedDate = formatDateToMMDDYYYY(m.date);
+    const timeRange = m.endTime ? ` (${m.time} to ${m.endTime})` : ` (${m.time})`;
+    meetingList.innerHTML+=`
+      <li style="cursor:pointer;font-weight:600"
+          onclick="showMeetingAttendance('${m.title}')">
+        📌 ${m.title}<br>
+        <small>${formattedDate}${timeRange}</small>
+      </li>`;
+  });
+}
+
+function showMeetingAttendance(title){
+  selectedMeetingTitle.textContent="Meeting: "+title;
+  attendanceList.innerHTML="";
+
+  const records=attendance.filter(a=>a.meeting===title);
+  let onTime=0,late=0,absent=0;
+
+  if(records.length===0){
+    attendanceList.innerHTML="<li>No attendance yet</li>";
+    return;
+  }
+
+  records.sort((a,b)=>a.parent.localeCompare(b.parent));
+
+  records.forEach(a=>{
+    if(a.status==="ON TIME") onTime++;
+    if(a.status==="LATE") late++;
+    if(a.status==="ABSENT") absent++;
+
+    const roleLabel = a.role === "teacher" ? " - Teacher" : " - Parent";
+    const formattedTime = a.time.split(",")[0];
+    const color = a.status==="ON TIME"?"green":a.status==="LATE"?"orange":"red";
+
+    attendanceList.innerHTML+=`
+      <li style="border-bottom:1px solid #ccc;padding:8px">
+        <b>${a.parent}${roleLabel}</b><br>
+        <small>${formattedTime}</small><br>
+        <span style="font-weight:700;color:${color}">
+          ${a.status}
+        </span>
+      </li>`;
+  });
+
+  attendanceSummary.textContent=
+    `Present: ${records.length} | On Time: ${onTime} | Late: ${late} | Absent: ${absent}`;
+}
+
+/* ---------- TEACHER ANALYTICS ---------- */
+function renderTeacherAnalytics(){
+  document.getElementById("teacherNameAnalytics").textContent = currentUser;
+  const totalMeetingsEl = document.getElementById("taTotalMeetings");
+  const totalAttendanceEl = document.getElementById("taTotalAttendance");
+  const uniqueParentsEl = document.getElementById("taUniqueParents");
+  const avgAttendanceEl = document.getElementById("taAvgAttendance");
+  const tableBody = document.getElementById("presentParentsTable");
+  const adviceEl = document.getElementById("teacherAdvice");
+
+  tableBody.innerHTML = "";
+  adviceEl.textContent = "";
+
+  // Calculate totals
+  const totalMeetings = meetings.length;
+  const totalAttendance = attendance.length;
+  const uniqueParents = [...new Set(attendance.map(a => a.parent))];
+  const avgAttendance = totalMeetings && uniqueParents.length ? 
+        Math.round(totalAttendance / (totalMeetings * uniqueParents.length) * 100) : 0;
+
+  totalMeetingsEl.textContent = totalMeetings;
+  totalAttendanceEl.textContent = totalAttendance;
+  uniqueParentsEl.textContent = uniqueParents.length;
+  avgAttendanceEl.textContent = avgAttendance + "%";
+
+  // Build table per parent
+  uniqueParents.forEach(parent=>{
+    const records = attendance.filter(a=>a.parent===parent);
+    const attended = records.length;
+    const onTime = records.filter(r=>r.status==="ON TIME").length;
+    const late = records.filter(r=>r.status==="LATE").length;
+    const absent = totalMeetings - attended;
+    const percent = totalMeetings ? Math.round((attended/totalMeetings)*100) : 0;
+    const roleLabel = records.length > 0 ? (records[0].role === "teacher" ? " - Teacher" : " - Parent") : "";
+    
+    // Get meeting names and dates attended
+    const meetingsAttended = [...new Set(records.map(r=>r.meeting))].map(meetingTitle=>{
+      const meeting = meetings.find(m=>m.title===meetingTitle);
+      const formattedDate = meeting ? formatDateToMMDDYYYY(meeting.date) : 'N/A';
+      return `${meetingTitle} (${formattedDate})`;
+    }).join(" | ");
+
+    tableBody.innerHTML += `
+      <tr>
+        <td style="border:1px solid #ddd;padding:8px">${parent}${roleLabel}</td>
+        <td style="border:1px solid #ddd;padding:8px;font-size:14px;text-align:center">${meetingsAttended || "None"}</td>
+        <td class="present" style="border:1px solid #ddd;padding:8px;text-align:center">${onTime}</td>
+        <td class="late" style="border:1px solid #ddd;padding:8px;text-align:center">${late}</td>
+        <td class="absent" style="border:1px solid #ddd;padding:8px;text-align:center">${absent}</td>
+        <td style="border:1px solid #ddd;padding:8px;text-align:center">${percent}%</td>
+      </tr>
+    `;
+  });
+
+  // Recommendation
+  const lateParents = uniqueParents.filter(p=>{
+    return attendance.filter(a=>a.parent===p && a.status==="LATE").length > 1;
+  });
+
+  adviceEl.textContent = lateParents.length === 0 ? 
+    "Excellent attendance! Most parents arrive on time 👍" :
+    "Parents with frequent late arrivals: " + lateParents.join(", ") + " ⚠️";
+}
+
+
+/* ---------- PARENT AGENDAS ---------- */
+function renderAgendas(){
+  agendaList.innerHTML="";
+  meetings.forEach(m=>{
+    const formattedDate = formatDateToMMDDYYYY(m.date);
+    const timeRange = m.endTime ? `${m.time} to ${m.endTime}` : m.time;
+    agendaList.innerHTML+=`<li><b>${m.title}</b><br>${formattedDate} ${timeRange}</li>`;
+  });
+}
+
+/* ---------- UPDATED PARENT ANALYTICS ---------- */
+function renderParentAnalytics(){
+  const parentNameEl = document.getElementById("parentName");
+  parentNameEl.textContent = currentUser; // Show logged-in parent's username
+
+  const tableBody = document.getElementById("parentAttendanceTable");
+  const totalEl = document.getElementById("total-days");
+  const presentEl = document.getElementById("present-days");
+  const absentEl = document.getElementById("absent-days");
+  const lateEl = document.getElementById("late-days");
+  const progressEl = document.getElementById("attendance-progress");
+  const adviceEl = document.getElementById("attendanceAdvice");
+
+  tableBody.innerHTML = "";
+  adviceEl.textContent = "";
+
+  // Get attended records
+  const attendedRecords = attendance.filter(a => a.parent === currentUser);
+
+  // Build full records list including absent meetings
+  const allRecords = [];
+  
+  // Add all attended records
+  attendedRecords.forEach(a => {
+    allRecords.push(a);
+  });
+
+  // Add absent records for meetings not attended
+  meetings.forEach(m => {
+    const alreadyAttended = attendedRecords.find(a => a.meeting === m.title);
+    if(!alreadyAttended){
+      // This parent didn't attend this meeting, mark as Absent
+      const formattedDate = formatDateToMMDDYYYY(m.date);
+      allRecords.push({
+        parent: currentUser,
+        meeting: m.title,
+        time: formattedDate + ", Absent",
+        status: "ABSENT",
+        remarks: "Did not attend",
+        role: "parent"
+      });
+    }
+  });
+
+  // Sort by date
+  allRecords.sort((a, b) => {
+    const aDate = a.time.split(",")[0];
+    const bDate = b.time.split(",")[0];
+    return new Date(bDate) - new Date(aDate);
+  });
+
+  if(allRecords.length === 0){
+    tableBody.innerHTML = `<tr><td colspan="4" style="text-align:center;padding:10px">No meetings scheduled yet</td></tr>`;
+    totalEl.textContent = presentEl.textContent = absentEl.textContent = lateEl.textContent = 0;
+    progressEl.style.width = "0%";
+    progressEl.textContent = "0%";
+    return;
+  }
+
+  let presentCount = 0, lateCount = 0, absentCount = 0;
+
+  allRecords.forEach(a => {
+    let statusClass = "";
+    let remarks = "";
+    let statusDisplay = a.status;
+
+    if(a.status === "ON TIME") { statusClass = "present"; presentCount++; remarks=""; statusDisplay = "ON TIME"; }
+    else if(a.status === "LATE") { statusClass = "late"; lateCount++; remarks="Arrived late"; statusDisplay = "LATE"; }
+    else { statusClass = "absent"; absentCount++; remarks="Did not attend"; statusDisplay = "ABSENT"; }
+
+    tableBody.innerHTML += `
+      <tr>
+        <td style="border:1px solid #ddd;padding:8px">${a.time.split(",")[0]}</td>
+        <td style="border:1px solid #ddd;padding:8px">${a.meeting}</td>
+        <td class="${statusClass}" style="border:1px solid #ddd;padding:8px;text-align:center">${statusDisplay}</td>
+        <td style="border:1px solid #ddd;padding:8px">${remarks}</td>
+      </tr>
+    `;
+  });
+
+  const totalDays = allRecords.length;
+  const attendancePercent = totalDays > 0 ? Math.round((presentCount / totalDays) * 100) : 0;
+
+  totalEl.textContent = totalDays;
+  presentEl.textContent = presentCount;
+  absentEl.textContent = absentCount;
+  lateEl.textContent = lateCount;
+
+  progressEl.style.width = attendancePercent + "%";
+  progressEl.textContent = attendancePercent + "%";
+
+  // Recommendation based on attendance
+  if(absentCount === 0 && lateCount === 0){
+    adviceEl.textContent = "Excellent! You attended all meetings on time 👍";
+  } else if(absentCount === 0 && lateCount <= 2){
+    adviceEl.textContent = "Good attendance! Just try to arrive a bit earlier next time ⏰";
+  } else if(absentCount > 0){
+    adviceEl.textContent = `You missed ${absentCount} meeting(s). Please make an effort to attend all scheduled meetings ⚠️`;
+  } else {
+    adviceEl.textContent = "You have several late attendances. Please prioritize meeting schedules ⚠️";
+  }
+}
+</script>
+
+</body>
+</html>
